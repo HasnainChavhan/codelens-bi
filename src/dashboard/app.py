@@ -68,7 +68,7 @@ app.layout = html.Div([
                   html.Span("Fictional dataset · 2025" if demo_mode else "Configured database", className="data-label")], className="heading"),
         html.Div([
             html.Div([html.Label("Order date range", htmlFor="dates"), dcc.DatePickerRange(id="dates", start_date=earliest, end_date=latest,
-                 min_date_allowed=earliest, max_date_allowed=latest, display_format="MMM D, YYYY", clearable=False)]),
+                 min_date_allowed=earliest, max_date_allowed=latest, minimum_nights=0, display_format="MMM D, YYYY", clearable=False)]),
             html.Div([html.Label("Product category", htmlFor="category"), dcc.Dropdown(id="category", options=[{"label":"All categories","value":""}]
                  + [{"label":c,"value":c} for c in categories], value="", clearable=False)], className="category-control"),
             html.Div(id="selection-status", role="status", className="small-muted")
@@ -105,7 +105,8 @@ def update_dashboard(start, end, category):
             chart(px.bar(cats,x="category",y="revenue",color_discrete_sequence=["#078c88"]),"Revenue by category"),
             chart(px.bar(products,x="revenue",y="product",orientation="h",color_discrete_sequence=["#24476c"]).update_yaxes(categoryorder="total ascending"),"Top products"),
             chart(px.bar(segments,x="segment",y="count",color_discrete_sequence=["#24476c"]),"Purchasing customers by segment"),
-            chart(px.area(daily,x="date",y="orders",color_discrete_sequence=["#078c88"]),"Completed orders by day"),
+            chart(px.area(daily, x="date", y="orders", markers=len(daily) == 1,
+                          color_discrete_sequence=["#078c88"]), "Completed orders by day"),
             f"{category or 'All categories'} · {data['total_orders']:,} matching orders")
 
 if __name__ == "__main__":

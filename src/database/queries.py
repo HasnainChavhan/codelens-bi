@@ -1,5 +1,5 @@
 """Read-only, parameterized analytics queries. Date filters are inclusive."""
-from datetime import date
+from datetime import date, timedelta
 import pandas as pd
 from sqlalchemy import text
 
@@ -75,11 +75,25 @@ def get_category_breakdown(engine, start=None, end=None, category=None):
 
 
 def get_daily_orders_trend(engine, days=30, start=None, end=None, category=None):
-    from datetime import timedelta
+    """Include zero-order days when both ends of the date range are known."""
     if not isinstance(days, int) or not 1 <= days <= 3660:
         raise ValueError("days must be an integer between 1 and 3660")
     if not start and not end:
-        end = date.today().isoformat()
-        start = (date.today() - timedelta(days=days-1)).isoformat()
+        end = date.today()
+        start = end - timedelta(days=days - 1)
     where, params = _filters(start, end, category)
-    return _select(engine, f"SELECT o.order_date AS date, COUNT(o.id) AS orders FROM orders o WHERE {where} GROUP BY o.order_date ORDER BY o.order_date", params)
+    daily = _select(engine, f"""
+        SELECT o.order_date AS date, COUNT(o.id) AS orders
+        FROM orders o WHERE {where}
+        GROUP BY o.order_date ORDER BY o.order_date
+    """, params)
+    if "start" not in params or "end" not in params:
+        return daily
+
+    # GROUP BY omits empty days. Match the database's date representation
+    # so the chart shows zero instead of interpolating between active days.
+    days_in_range = pd.date_range(params["start"], params["end"], freq="D", unit="s")
+    dates = days_in_range.strftime("%Y-%m-%d") if engine.name == "sqlite" else days_in_range.date
+    calendar = pd.Index(dates, name="date")
+    counts = daily.set_index("date")["orders"].reindex(calendar, fill_value=0)
+    return counts.astype("int64").reset_index()

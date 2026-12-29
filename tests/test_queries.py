@@ -32,6 +32,32 @@ def test_charts_reconcile(engine):
     assert get_top_products(engine,n=1).iloc[0]["product"] == "Book"
     assert get_daily_orders_trend(engine,start="2025-01-01",end="2025-01-31").orders.sum() == 2
 
+
+def test_daily_trend_includes_zero_days_for_filtered_orders(engine):
+    filters = dict(start="2025-01-01", end="2025-01-16", category="Books")
+    daily = get_daily_orders_trend(engine, **filters)
+    assert daily["date"].tolist() == [f"2025-01-{day:02d}" for day in range(1, 17)]
+    assert daily["orders"].tolist() == [0] * 14 + [1, 0]
+    assert daily["orders"].sum() == get_kpi_metrics(engine, **filters)["total_orders"]
+
+
+def test_daily_trend_fills_gaps_between_orders(engine):
+    daily = get_daily_orders_trend(engine, start="2025-01-01", end="2025-01-15")
+    assert daily["orders"].tolist() == [1] + [0] * 13 + [1]
+
+
+def test_daily_trend_without_completed_orders(engine):
+    daily = get_daily_orders_trend(engine, start="2025-01-20", end="2025-01-20")
+    assert daily.to_dict("records") == [{"date": "2025-01-20", "orders": 0}]
+    assert daily["orders"].dtype.kind in "iu"
+
+
+def test_daily_trend_default_window_and_open_bounds(engine):
+    assert len(get_daily_orders_trend(engine, days=3)) == 3
+    assert get_daily_orders_trend(engine, start="2025-01-02")["date"].tolist() == ["2025-01-15"]
+    assert get_daily_orders_trend(engine, end="2025-01-14")["date"].tolist() == ["2025-01-01"]
+
+
 def test_validation_and_parameter_binding(engine):
     assert get_kpi_metrics(engine,category="' OR 1=1 --")["total_orders"] == 0
     with pytest.raises(ValueError):
